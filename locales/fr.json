@@ -2,11 +2,14 @@
     "notifications": {
         "success": {
             "repaired": "Véhicule réparé !",
-            "paid": "Vous avez payé %s depuis votre compte en banque"
+            "paid": "Vous avez payé $%s depuis votre compte en banque"
         },
         "error": {
             "money": "Vous n'avez pas assez d'argent !",
             "alreadyInstalled": "Vous avez déjà installé cette modification"
+        },
+        "inform": {
+            "carNoPerformanceUpgrades": "Aucune amélioration de performance n'est disponible pour ce véhicule"
         },
         "props": {
             "installTitle": "Customs"
