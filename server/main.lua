@@ -19,10 +19,8 @@ local function removeMoney(source, amount)
     local bankBalance = player.Functions.GetMoney('bank')
 
     if cashBalance >= amount then
-        player.Functions.RemoveMoney('cash', amount, locale('general.payReason'))
-        return true
-    elseif bankBalance >= amount then
-        player.Functions.RemoveMoney('bank', amount, locale('general.payReason'))
+        return player.Functions.RemoveMoney('cash', amount, locale('general.payReason'))
+    elseif bankBalance >= amount and player.Functions.RemoveMoney('bank', amount, locale('general.payReason')) then
         exports.qbx_core:Notify(source, locale('notifications.success.paid', amount), 'success')
         return true
     end
@@ -67,20 +65,37 @@ lib.callback.register('qbx_customs:server:repair', function(source, bodyHealth)
     return removeMoney(source, price)
 end)
 
-local function IsVehicleOwned(plate)
-    local result = MySQL.scalar.await('SELECT 1 from player_vehicles WHERE plate = ?', {plate})
-    if result then
-        return true
-    else
-        return false
-    end
+---@param vehicle number
+---@return string? plate as it is stored
+local function getOwnedPlate(vehicle)
+    local plate = GetVehicleNumberPlateText(vehicle)
+    -- Older versions of qbx_vehicles stored short plates with the spaces the game adds
+    return MySQL.scalar.await('SELECT plate FROM player_vehicles WHERE plate IN (?, ?) ORDER BY CHAR_LENGTH(plate)', {qbx.string.trim(plate), plate})
+end
+
+---@param source number
+---@return number? vehicle the vehicle the player sits in or left last
+local function getVehicle(source)
+    local ped = GetPlayerPed(source)
+    local vehicle = GetVehiclePedIsIn(ped, false)
+    -- On the server, true never returns the vehicle the player is still in
+    if vehicle == 0 then vehicle = GetVehiclePedIsIn(ped, true) end
+    return vehicle ~= 0 and vehicle or nil
 end
 
 --Copied from qb-mechanicjob
 RegisterNetEvent('qbx_customs:server:saveVehicleProps', function()
     local src = source --[[@as number]]
     local vehicleProps = lib.callback.await('qbx_customs:client:vehicleProps', src)
-    if IsVehicleOwned(vehicleProps.plate) then
-        MySQL.update.await('UPDATE player_vehicles SET mods = ? WHERE plate = ?', {json.encode(vehicleProps), vehicleProps.plate})
+    local vehicle = getVehicle(src)
+    local plate = vehicle and qbx.getVehiclePlate(vehicle)
+    if type(vehicleProps) ~= 'table' or type(vehicleProps.plate) ~= 'string' or qbx.string.trim(vehicleProps.plate) ~= plate then return end
+
+    local ownedPlate = getOwnedPlate(vehicle)
+    if ownedPlate then
+        vehicleProps.model = GetEntityModel(vehicle)
+        -- Applied before the plate on spawn, so another type would make every spawn of the vehicle fail
+        if type(vehicleProps.extras) ~= 'table' then vehicleProps.extras = nil end
+        MySQL.update.await('UPDATE player_vehicles SET mods = ? WHERE plate = ?', {json.encode(vehicleProps), ownedPlate})
     end
 end)
